@@ -1,340 +1,506 @@
-import { useState, useCallback } from 'react';
-import { Card } from '@/components/ui/card';
-import { Button } from '@/components/ui/button';
-import { Badge } from '@/components/ui/badge';
-import { RotateCcw, Trophy, User } from 'lucide-react';
-import { toast } from 'sonner';
 
-type Player = 1 | 2;
-type GameState = 'playing' | 'ended';
-
-interface PallanguzliGameProps {}
-
-const PallanguzliGame = ({}: PallanguzliGameProps) => {
-  // Initial board: 7 pits per player, each with 5 stones, plus 2 stores (houses)
-  const [board, setBoard] = useState<number[]>([
-    5, 5, 5, 5, 5, 5, 5, // Player 1's pits (bottom row)
-    0, // Player 1's store (right side)
-    5, 5, 5, 5, 5, 5, 5, // Player 2's pits (top row, reversed for display)
-    0  // Player 2's store (left side)
-  ]);
-  
-  const [currentPlayer, setCurrentPlayer] = useState<Player>(1);
-  const [gameState, setGameState] = useState<GameState>('playing');
-  const [winner, setWinner] = useState<Player | null>(null);
-  const [lastMove, setLastMove] = useState<string>('');
-
-  const player1Pits = [0, 1, 2, 3, 4, 5, 6];
-  const player2Pits = [8, 9, 10, 11, 12, 13, 14];
-  const player1Store = 7;
-  const player2Store = 15;
-
-  const checkGameEnd = useCallback((newBoard: number[]) => {
-    const player1Empty = player1Pits.every(pit => newBoard[pit] === 0);
-    const player2Empty = player2Pits.every(pit => newBoard[pit] === 0);
-    
-    if (player1Empty || player2Empty) {
-      // Collect remaining stones
-      const finalBoard = [...newBoard];
-      
-      // Give remaining stones to respective players
-      player1Pits.forEach(pit => {
-        finalBoard[player1Store] += finalBoard[pit];
-        finalBoard[pit] = 0;
-      });
-      
-      player2Pits.forEach(pit => {
-        finalBoard[player2Store] += finalBoard[pit];
-        finalBoard[pit] = 0;
-      });
-      
-      setBoard(finalBoard);
-      
-      const player1Score = finalBoard[player1Store];
-      const player2Score = finalBoard[player2Store];
-      
-      if (player1Score > player2Score) {
-        setWinner(1);
-        toast("🎉 Player 1 Wins!", { description: `Final Score: ${player1Score} - ${player2Score}` });
-      } else if (player2Score > player1Score) {
-        setWinner(2);
-        toast("🎉 Player 2 Wins!", { description: `Final Score: ${player2Score} - ${player1Score}` });
-      } else {
-        toast("🤝 It's a tie!", { description: `Final Score: ${player1Score} - ${player2Score}` });
-      }
-      
-      setGameState('ended');
-      return true;
-    }
-    return false;
-  }, []);
-
-  const makeMove = useCallback((pitIndex: number) => {
-    if (gameState === 'ended') return;
-    
-    // Validate move
-    const isPlayer1Turn = currentPlayer === 1;
-    const validPits = isPlayer1Turn ? player1Pits : player2Pits;
-    
-    if (!validPits.includes(pitIndex) || board[pitIndex] === 0) {
-      toast("Invalid move! Choose a pit on your side with stones.");
-      return;
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Bus Driver - Location Tracker</title>
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+  <script src="https://www.gstatic.com/firebasejs/8.10.0/firebase-app.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/8.10.0/firebase-database.js"></script>
+  <style>
+    :root {
+      --primary-color: #1a5f7a;
+      --secondary-color: #57c5b6;
+      --success-color: #4caf50;
+      --danger-color: #f44336;
+      --warning-color: #ff9800;
     }
 
-    const newBoard = [...board];
-    const stones = newBoard[pitIndex];
-    newBoard[pitIndex] = 0;
-    
-    let currentPit = pitIndex;
-    let stonesInHand = stones;
-    
-    // Sow stones
-    while (stonesInHand > 0) {
-      currentPit = (currentPit + 1) % 16;
-      
-      // Skip opponent's store
-      if ((isPlayer1Turn && currentPit === player2Store) || 
-          (!isPlayer1Turn && currentPit === player1Store)) {
-        continue;
-      }
-      
-      newBoard[currentPit]++;
-      stonesInHand--;
+    * {
+      margin: 0;
+      padding: 0;
+      box-sizing: border-box;
     }
-    
-    let extraTurn = false;
-    
-    // Check if last stone landed in own store
-    if ((isPlayer1Turn && currentPit === player1Store) ||
-        (!isPlayer1Turn && currentPit === player2Store)) {
-      extraTurn = true;
-      setLastMove(`Player ${currentPlayer} gets another turn!`);
-    }
-    
-    // Check for capture
-    if (!extraTurn && 
-        ((isPlayer1Turn && player1Pits.includes(currentPit)) ||
-         (!isPlayer1Turn && player2Pits.includes(currentPit))) &&
-        newBoard[currentPit] === 1) {
-      
-      const oppositePit = 14 - currentPit;
-      if (newBoard[oppositePit] > 0) {
-        const capturedStones = newBoard[oppositePit] + newBoard[currentPit];
-        newBoard[oppositePit] = 0;
-        newBoard[currentPit] = 0;
-        
-        if (isPlayer1Turn) {
-          newBoard[player1Store] += capturedStones;
-        } else {
-          newBoard[player2Store] += capturedStones;
-        }
-        
-        setLastMove(`Player ${currentPlayer} captured ${capturedStones} stones!`);
-        toast(`Capture! ${capturedStones} stones captured!`);
-      }
-    }
-    
-    setBoard(newBoard);
-    
-    if (!checkGameEnd(newBoard) && !extraTurn) {
-      setCurrentPlayer(currentPlayer === 1 ? 2 : 1);
-    }
-  }, [board, currentPlayer, gameState, checkGameEnd]);
 
-  const resetGame = () => {
-    setBoard([5, 5, 5, 5, 5, 5, 5, 0, 5, 5, 5, 5, 5, 5, 5, 0]);
-    setCurrentPlayer(1);
-    setGameState('playing');
-    setWinner(null);
-    setLastMove('');
-    toast("New game started!");
-  };
+    body {
+      font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+      background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+      min-height: 100vh;
+      padding: 20px;
+    }
 
-  const renderPit = (index: number, isStore: boolean = false) => {
-    const stones = board[index];
-    const isClickable = !isStore && gameState === 'playing' && 
-      ((currentPlayer === 1 && player1Pits.includes(index)) ||
-       (currentPlayer === 2 && player2Pits.includes(index))) && stones > 0;
+    .container {
+      max-width: 600px;
+      margin: 0 auto;
+      background: white;
+      border-radius: 15px;
+      box-shadow: 0 10px 30px rgba(0,0,0,0.3);
+      overflow: hidden;
+    }
 
-    return (
-      <div
-        key={index}
-        className={`
-          relative overflow-hidden transition-all duration-300 transform
-          ${isStore 
-            ? 'w-20 h-32 rounded-2xl bg-gradient-to-b from-gold/20 to-gold/40 border-4 border-gold shadow-2xl glow-effect backdrop-blur-sm' 
-            : 'w-16 h-16 rounded-xl bg-gradient-to-br from-gold/10 to-gold/30 border-2 border-gold/50 shadow-lg hover:shadow-xl backdrop-blur-sm'
-          }
-          ${isClickable ? 'cursor-pointer hover:scale-110 hover:border-gold hover:glow-effect transition-all duration-300' : ''}
-          ${isStore ? '' : 'pit-glow'}
-        `}
-        onClick={() => !isStore && isClickable && makeMove(index)}
-      >
-        {/* Pit interior shadow */}
-        {!isStore && (
-          <div className="absolute inset-1 rounded-lg bg-gradient-to-br from-gold/5 to-black/40" />
-        )}
-        
-        {/* Stones */}
-        <div className={`
-          absolute inset-0 flex flex-wrap items-center justify-center gap-0.5 p-1
-          ${isStore ? 'flex-col' : ''}
-        `}>
-          {Array.from({ length: Math.min(stones, isStore ? 20 : 12) }).map((_, i) => (
-            <div
-              key={i}
-              className={`
-                bg-gradient-to-br from-gold/80 to-gold rounded-full shadow-lg glow-effect stone-bounce
-                ${isStore ? 'w-2 h-2' : stones > 8 ? 'w-1.5 h-1.5' : 'w-2 h-2'}
-                ${isStore && i % 2 === 0 ? 'bg-gradient-to-br from-yellow-300 to-gold' : ''}
-              `}
-              style={{
-                animationDelay: `${i * 100}ms`,
-                animation: isClickable ? 'pulseGlow 2s infinite' : `stoneBounce 0.6s ease-out ${i * 100}ms`
-              }}
-            />
-          ))}
-        </div>
-        
-        {/* Stone count for stores or many stones */}
-        {(isStore || stones > 12) && (
-          <div className="absolute bottom-1 right-1 bg-gradient-to-br from-gold to-gold-dark text-black text-xs font-bold rounded-full w-6 h-6 flex items-center justify-center shadow-lg glow-effect pulse-glow">
-            {stones}
-          </div>
-        )}
+    .header {
+      background: var(--primary-color);
+      color: white;
+      padding: 20px;
+      text-align: center;
+    }
+
+    .header h1 {
+      font-size: 24px;
+      margin-bottom: 5px;
+    }
+
+    .header p {
+      font-size: 14px;
+      opacity: 0.9;
+    }
+
+    .content {
+      padding: 30px;
+    }
+
+    .bus-selector {
+      margin-bottom: 30px;
+    }
+
+    .bus-selector label {
+      display: block;
+      font-weight: 600;
+      margin-bottom: 10px;
+      color: #333;
+    }
+
+    .bus-selector select {
+      width: 100%;
+      padding: 12px;
+      font-size: 16px;
+      border: 2px solid #ddd;
+      border-radius: 8px;
+      background: white;
+      cursor: pointer;
+      transition: border-color 0.3s;
+    }
+
+    .bus-selector select:focus {
+      outline: none;
+      border-color: var(--primary-color);
+    }
+
+    .status-card {
+      background: #f5f5f5;
+      border-radius: 10px;
+      padding: 20px;
+      margin-bottom: 20px;
+    }
+
+    .status-item {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: 10px 0;
+      border-bottom: 1px solid #ddd;
+    }
+
+    .status-item:last-child {
+      border-bottom: none;
+    }
+
+    .status-label {
+      font-weight: 600;
+      color: #666;
+    }
+
+    .status-value {
+      font-weight: 700;
+      color: #333;
+    }
+
+    .status-indicator {
+      display: inline-block;
+      width: 12px;
+      height: 12px;
+      border-radius: 50%;
+      margin-right: 8px;
+      animation: pulse 2s infinite;
+    }
+
+    .status-indicator.active {
+      background: var(--success-color);
+    }
+
+    .status-indicator.inactive {
+      background: var(--danger-color);
+      animation: none;
+    }
+
+    @keyframes pulse {
+      0%, 100% { opacity: 1; }
+      50% { opacity: 0.5; }
+    }
+
+    .btn {
+      width: 100%;
+      padding: 15px;
+      font-size: 16px;
+      font-weight: 600;
+      border: none;
+      border-radius: 8px;
+      cursor: pointer;
+      transition: all 0.3s;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 10px;
+    }
+
+    .btn-start {
+      background: var(--success-color);
+      color: white;
+    }
+
+    .btn-start:hover {
+      background: #45a049;
+      transform: translateY(-2px);
+      box-shadow: 0 5px 15px rgba(76, 175, 80, 0.3);
+    }
+
+    .btn-stop {
+      background: var(--danger-color);
+      color: white;
+    }
+
+    .btn-stop:hover {
+      background: #da190b;
+      transform: translateY(-2px);
+      box-shadow: 0 5px 15px rgba(244, 67, 54, 0.3);
+    }
+
+    .btn:disabled {
+      opacity: 0.5;
+      cursor: not-allowed;
+      transform: none !important;
+    }
+
+    .info-box {
+      background: #e3f2fd;
+      border-left: 4px solid #2196f3;
+      padding: 15px;
+      margin-top: 20px;
+      border-radius: 5px;
+    }
+
+    .info-box h3 {
+      color: #1976d2;
+      margin-bottom: 10px;
+      font-size: 16px;
+    }
+
+    .info-box ul {
+      margin-left: 20px;
+      color: #555;
+    }
+
+    .info-box li {
+      margin: 5px 0;
+      font-size: 14px;
+    }
+
+    .coordinates {
+      font-family: 'Courier New', monospace;
+      background: #f9f9f9;
+      padding: 10px;
+      border-radius: 5px;
+      margin-top: 10px;
+      font-size: 12px;
+      word-break: break-all;
+    }
+
+    .error-message {
+      background: #ffebee;
+      color: #c62828;
+      padding: 15px;
+      border-radius: 8px;
+      margin-bottom: 20px;
+      display: none;
+    }
+
+    .back-link {
+      text-align: center;
+      margin-top: 20px;
+    }
+
+    .back-link a {
+      color: var(--primary-color);
+      text-decoration: none;
+      font-weight: 600;
+    }
+
+    .back-link a:hover {
+      text-decoration: underline;
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <div class="header">
+      <h1><i class="fas fa-bus"></i> Bus Driver Tracker</h1>
+      <p>Share your live location with students</p>
+    </div>
+
+    <div class="content">
+      <div class="error-message" id="errorMessage"></div>
+
+      <div class="bus-selector">
+        <label for="busSelect">
+          <i class="fas fa-bus-alt"></i> Select Your Bus:
+        </label>
+        <select id="busSelect">
+          <option value="">-- Select Bus --</option>
+          <option value="bus1">Bus 1 - GAJUWAKA Route</option>
+          <option value="bus2">Bus 2 - PENDURTHI Route</option>
+          <option value="bus3">Bus 3 - AUTONAGAR Route</option>
+          <option value="bus4">Bus 4 - Additional Route</option>
+        </select>
       </div>
-    );
-  };
 
-  return (
-    <div className="min-h-screen animated-gradient p-4 relative overflow-hidden">
-      {/* Floating particles */}
-      <div className="absolute inset-0 pointer-events-none">
-        {Array.from({ length: 20 }).map((_, i) => (
-          <div
-            key={i}
-            className="absolute w-2 h-2 bg-gold/30 rounded-full floating"
-            style={{
-              left: `${Math.random() * 100}%`,
-              top: `${Math.random() * 100}%`,
-              animationDelay: `${Math.random() * 3}s`,
-              animationDuration: `${3 + Math.random() * 2}s`
-            }}
-          />
-        ))}
-      </div>
-      <div className="max-w-4xl mx-auto relative z-10">
-        {/* Header */}
-        <div className="text-center mb-8">
-          <h1 className="text-6xl font-bold bg-gradient-to-r from-gold via-yellow-300 to-gold bg-clip-text text-transparent mb-2 glow-effect floating">
-            Pallanguzhi
-          </h1>
-          <p className="text-white/80 text-lg font-medium">Traditional South Indian Strategy Game</p>
+      <div class="status-card">
+        <div class="status-item">
+          <span class="status-label">
+            <i class="fas fa-circle-dot"></i> Tracking Status:
+          </span>
+          <span class="status-value">
+            <span class="status-indicator inactive" id="statusIndicator"></span>
+            <span id="trackingStatus">Not Started</span>
+          </span>
         </div>
+        <div class="status-item">
+          <span class="status-label">
+            <i class="fas fa-clock"></i> Last Update:
+          </span>
+          <span class="status-value" id="lastUpdate">Never</span>
+        </div>
+        <div class="status-item">
+          <span class="status-label">
+            <i class="fas fa-satellite-dish"></i> Updates Sent:
+          </span>
+          <span class="status-value" id="updateCount">0</span>
+        </div>
+        <div class="status-item">
+          <span class="status-label">
+            <i class="fas fa-signal"></i> GPS Accuracy:
+          </span>
+          <span class="status-value" id="accuracy">N/A</span>
+        </div>
+      </div>
 
-        {/* Game Status */}
-        <Card className="mb-6 p-6 bg-black/40 backdrop-blur-lg border-gold/50 border-2 glow-effect">
-          <div className="flex items-center justify-between">
-            <div className="flex items-center gap-4">
-              <Badge variant={currentPlayer === 1 ? "default" : "secondary"} className="px-4 py-2">
-                <User className="w-4 h-4 mr-2" />
-                Player 1: {board[player1Store]} stones
-              </Badge>
-              <Badge variant={currentPlayer === 2 ? "default" : "secondary"} className="px-4 py-2">
-                <User className="w-4 h-4 mr-2" />
-                Player 2: {board[player2Store]} stones
-              </Badge>
-              {winner && (
-                <Badge variant="default" className="px-4 py-2 bg-gradient-to-r from-gold to-gold-dark">
-                  <Trophy className="w-4 h-4 mr-2" />
-                  Winner: Player {winner}
-                </Badge>
-              )}
-            </div>
-            <Button onClick={resetGame} variant="outline" className="gap-2">
-              <RotateCcw className="w-4 h-4" />
-              New Game
-            </Button>
-          </div>
-          
-          {gameState === 'playing' && (
-            <div className="mt-4 text-center">
-              <p className="text-lg font-semibold text-primary">
-                Player {currentPlayer}'s Turn
-              </p>
-              {lastMove && (
-                <p className="text-sm text-muted-foreground mt-1">{lastMove}</p>
-              )}
-            </div>
-          )}
-        </Card>
+      <div class="coordinates" id="coordinates">
+        Waiting for location data...
+      </div>
 
-        {/* Game Board */}
-        <Card className="p-8 bg-black/50 backdrop-blur-xl border-4 border-gold/60 shadow-2xl glow-effect relative overflow-hidden">
-          {/* Board glow effect */}
-          <div className="absolute inset-0 bg-gradient-to-br from-gold/10 to-transparent pointer-events-none" />
-          <div className="relative z-10">
-            {/* Player 2's side (top) */}
-            <div className="flex items-center justify-center gap-4 mb-8">
-              {/* Player 2's store */}
-              <div className="flex flex-col items-center">
-                <div className="text-sm font-semibold text-muted-foreground mb-2">Player 2</div>
-                {renderPit(player2Store, true)}
-              </div>
-              
-              {/* Player 2's pits (reversed order for display) */}
-              <div className="flex gap-3">
-                {[...player2Pits].reverse().map(pitIndex => renderPit(pitIndex))}
-              </div>
-              
-              {/* Spacer */}
-              <div className="w-20" />
-            </div>
+      <button class="btn btn-start" id="startBtn" onclick="startTracking()">
+        <i class="fas fa-play"></i> Start Tracking
+      </button>
 
-            {/* Center decoration */}
-            <div className="flex justify-center mb-8">
-              <div className="w-32 h-1 bg-gradient-to-r from-transparent via-gold to-transparent rounded-full pulse-glow" />
-              <div className="absolute w-6 h-6 bg-gold rounded-full pulse-glow transform -translate-x-1/2" style={{ left: '50%' }} />
-            </div>
+      <button class="btn btn-stop" id="stopBtn" onclick="stopTracking()" style="display:none;">
+        <i class="fas fa-stop"></i> Stop Tracking
+      </button>
 
-            {/* Player 1's side (bottom) */}
-            <div className="flex items-center justify-center gap-4">
-              {/* Spacer */}
-              <div className="w-20" />
-              
-              {/* Player 1's pits */}
-              <div className="flex gap-3">
-                {player1Pits.map(pitIndex => renderPit(pitIndex))}
-              </div>
-              
-              {/* Player 1's store */}
-              <div className="flex flex-col items-center">
-                <div className="text-sm font-semibold text-muted-foreground mb-2">Player 1</div>
-                {renderPit(player1Store, true)}
-              </div>
-            </div>
-          </div>
-        </Card>
+      <div class="info-box">
+        <h3><i class="fas fa-info-circle"></i> Instructions:</h3>
+        <ul>
+          <li>Select your bus number from the dropdown</li>
+          <li>Click "Start Tracking" to begin sharing location</li>
+          <li>Keep this page open while driving</li>
+          <li>Students can see your live location on their tracker</li>
+          <li>Click "Stop Tracking" when you finish your route</li>
+        </ul>
+      </div>
 
-        {/* Game Rules */}
-        <Card className="mt-6 p-6 bg-black/40 backdrop-blur-lg border-gold/30">
-          <h3 className="text-lg font-semibold mb-4 text-gold">How to Play</h3>
-          <div className="grid md:grid-cols-2 gap-4 text-sm text-white/70">
-            <div>
-              <p className="mb-2">• Click on any of your pits that contain stones</p>
-              <p className="mb-2">• Stones are distributed counter-clockwise</p>
-              <p className="mb-2">• If your last stone lands in your store, play again</p>
-            </div>
-            <div>
-              <p className="mb-2">• Capture stones when landing in an empty pit opposite stones</p>
-              <p className="mb-2">• Game ends when one side is empty</p>
-              <p className="mb-2">• Player with most stones wins!</p>
-            </div>
-          </div>
-        </Card>
+      <div class="back-link">
+        <a href="homepage.html"><i class="fas fa-arrow-left"></i> Back to Home</a>
       </div>
     </div>
-  );
-};
+  </div>
 
-export default PallanguzliGame;
+  <script>
+    // Firebase configuration
+    var firebaseConfig = {
+      apiKey: "AIzaSyDBWqae2v-k_TmI6uf-WUA17_wxzQPwhFM",
+      authDomain: "tracker-55d89.firebaseapp.com",
+      databaseURL: "https://tracker-55d89-default-rtdb.firebaseio.com",
+      projectId: "tracker-55d89",
+      storageBucket: "tracker-55d89.firebasestorage.app",
+      messagingSenderId: "662247189575",
+      appId: "1:662247189575:web:450cdbe95de83ef7445562",
+      measurementId: "G-DX7QC70DPT"
+    };
+
+    firebase.initializeApp(firebaseConfig);
+    console.log('Firebase initialized');
+
+    var watchId = null;
+    var selectedBus = null;
+    var updateCount = 0;
+    var isTracking = false;
+
+    function showError(message) {
+      const errorDiv = document.getElementById('errorMessage');
+      errorDiv.textContent = message;
+      errorDiv.style.display = 'block';
+      setTimeout(() => {
+        errorDiv.style.display = 'none';
+      }, 5000);
+    }
+
+    function updateUI(status, isActive) {
+      document.getElementById('trackingStatus').textContent = status;
+      const indicator = document.getElementById('statusIndicator');
+      
+      if (isActive) {
+        indicator.classList.remove('inactive');
+        indicator.classList.add('active');
+      } else {
+        indicator.classList.remove('active');
+        indicator.classList.add('inactive');
+      }
+    }
+
+    function startTracking() {
+      const busSelect = document.getElementById('busSelect');
+      selectedBus = busSelect.value;
+
+      if (!selectedBus) {
+        showError('Please select a bus first!');
+        return;
+      }
+
+      if (!navigator.geolocation) {
+        showError('Geolocation is not supported by your browser!');
+        return;
+      }
+
+      console.log(`Starting tracking for ${selectedBus}`);
+      updateUI('Starting...', false);
+
+      // Request location permission and start watching
+      watchId = navigator.geolocation.watchPosition(
+        onLocationSuccess,
+        onLocationError,
+        {
+          enableHighAccuracy: true,
+          timeout: 10000,
+          maximumAge: 0
+        }
+      );
+
+      isTracking = true;
+      document.getElementById('startBtn').style.display = 'none';
+      document.getElementById('stopBtn').style.display = 'block';
+      busSelect.disabled = true;
+
+      console.log('Geolocation watch started, watchId:', watchId);
+    }
+
+    function stopTracking() {
+      if (watchId !== null) {
+        navigator.geolocation.clearWatch(watchId);
+        watchId = null;
+      }
+
+      isTracking = false;
+      updateUI('Stopped', false);
+      
+      document.getElementById('startBtn').style.display = 'block';
+      document.getElementById('stopBtn').style.display = 'none';
+      document.getElementById('busSelect').disabled = false;
+
+      console.log('Tracking stopped');
+    }
+
+    function onLocationSuccess(position) {
+      const lat = position.coords.latitude;
+      const lng = position.coords.longitude;
+      const accuracy = position.coords.accuracy;
+      const timestamp = Date.now();
+
+      console.log(`Location received: lat=${lat}, lng=${lng}, accuracy=${accuracy}m`);
+
+      // Update UI
+      updateCount++;
+      document.getElementById('updateCount').textContent = updateCount;
+      document.getElementById('lastUpdate').textContent = new Date().toLocaleTimeString();
+      document.getElementById('accuracy').textContent = `${Math.round(accuracy)}m`;
+      document.getElementById('coordinates').innerHTML = `
+        <strong>Current Location:</strong><br>
+        Latitude: ${lat.toFixed(6)}<br>
+        Longitude: ${lng.toFixed(6)}<br>
+        Accuracy: ±${Math.round(accuracy)} meters<br>
+        Timestamp: ${new Date(timestamp).toLocaleString()}
+      `;
+      updateUI('Active - Tracking', true);
+
+      // Send to Firebase
+      const locationData = {
+        lat: lat,
+        lng: lng,
+        accuracy: accuracy,
+        timestamp: timestamp,
+        lastUpdated: new Date().toISOString()
+      };
+
+      firebase.database()
+        .ref('buses/' + selectedBus)
+        .set(locationData)
+        .then(() => {
+          console.log(`✓ Location sent to Firebase: buses/${selectedBus}`, locationData);
+        })
+        .catch((error) => {
+          console.error('✗ Error sending location to Firebase:', error);
+          showError('Failed to send location: ' + error.message);
+        });
+    }
+
+    function onLocationError(error) {
+      console.error('Geolocation error:', error);
+      
+      let errorMsg = 'Location error: ';
+      switch(error.code) {
+        case error.PERMISSION_DENIED:
+          errorMsg += 'Please allow location access in your browser settings.';
+          break;
+        case error.POSITION_UNAVAILABLE:
+          errorMsg += 'Location information unavailable. Check GPS/WiFi.';
+          break;
+        case error.TIMEOUT:
+          errorMsg += 'Location request timed out. Retrying...';
+          return; // Don't stop tracking on timeout
+        default:
+          errorMsg += error.message;
+      }
+
+      showError(errorMsg);
+      
+      if (error.code === error.PERMISSION_DENIED) {
+        stopTracking();
+      }
+    }
+
+    // Prevent accidental page close while tracking
+    window.addEventListener('beforeunload', (e) => {
+      if (isTracking) {
+        e.preventDefault();
+        e.returnValue = 'Location tracking is active. Are you sure you want to leave?';
+        return e.returnValue;
+      }
+    });
+
+    // Stop tracking when page is hidden/closed
+    document.addEventListener('visibilitychange', () => {
+      if (document.hidden && isTracking) {
+        console.log('Page hidden, but tracking continues in background');
+      }
+    });
+  </script>
+</body>
+</html>
